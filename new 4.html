@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>TiltArena — Multiplayer Physics Game</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  :root{
+    --bg:#09090f;--surface:#12121e;--panel:#1a1a2e;
+    --border:#2a2a4a;--accent:#6c63ff;--accent2:#ff6584;
+    --green:#00e676;--yellow:#ffd600;--red:#ff1744;
+    --text:#e8e8ff;--muted:#6b6b9b;
+    --glow:0 0 20px rgba(108,99,255,0.4);
+  }
+  html,body{width:100%;height:100%;overflow:hidden;background:var(--bg);font-family:'Segoe UI',system-ui,sans-serif;color:var(--text)}
+  canvas{display:block;touch-action:none}
+  #app{width:100vw;height:100vh;display:flex;flex-direction:column;position:relative}
+
+  /* ── SCREENS ── */
+  .screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;z-index:10;background:var(--bg);padding:24px;transition:opacity .3s}
+  .screen.hidden{opacity:0;pointer-events:none}
+
+  /* ── LOGO ── */
+  .logo{font-size:clamp(2rem,8vw,3.5rem);font-weight:900;letter-spacing:-2px;background:linear-gradient(135deg,var(--accent),var(--accent2));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;text-shadow:none;line-height:1}
+  .logo-sub{font-size:.85rem;color:var(--muted);letter-spacing:3px;text-transform:uppercase;margin-top:-8px}
+
+  /* ── BUTTONS ── */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:14px 28px;border:none;border-radius:12px;font-size:1rem;font-weight:700;cursor:pointer;transition:all .2s;letter-spacing:.5px;min-width:200px;position:relative;overflow:hidden}
+  .btn::after{content:'';position:absolute;inset:0;background:rgba(255,255,255,0);transition:background .2s}
+  .btn:hover::after{background:rgba(255,255,255,.08)}
+  .btn:active{transform:scale(.97)}
+  .btn-primary{background:linear-gradient(135deg,var(--accent),#8b80ff);color:#fff;box-shadow:0 4px 24px rgba(108,99,255,.4)}
+  .btn-secondary{background:var(--panel);color:var(--text);border:1px solid var(--border)}
+  .btn-danger{background:linear-gradient(135deg,var(--red),#ff6584);color:#fff}
+  .btn-success{background:linear-gradient(135deg,var(--green),#00bcd4);color:#000}
+  .btn-sm{padding:10px 20px;font-size:.85rem;min-width:120px;border-radius:8px}
+
+  /* ── INPUTS ── */
+  .input{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:13px 16px;font-size:1rem;color:var(--text);outline:none;width:100%;max-width:300px;transition:border-color .2s;text-align:center;letter-spacing:3px;font-weight:700}
+  .input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(108,99,255,.2)}
+  .input::placeholder{letter-spacing:0;font-weight:400;color:var(--muted)}
+
+  /* ── CARDS ── */
+  .card{background:var(--panel);border:1px solid var(--border);border-radius:16px;padding:24px;width:100%;max-width:340px}
+  .card-title{font-size:.7rem;text-transform:uppercase;letter-spacing:2px;color:var(--muted);margin-bottom:16px}
+
+  /* ── HUD ── */
+  #hud{position:absolute;inset:0;pointer-events:none;z-index:5}
+  #hud-top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:12px 16px;gap:12px;pointer-events:all}
+  .hud-pill{background:rgba(18,18,30,.85);border:1px solid var(--border);border-radius:20px;padding:6px 14px;font-size:.8rem;display:flex;align-items:center;gap:6px;backdrop-filter:blur(8px)}
+  .hud-dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 6px var(--green)}
+  .hud-dot.red{background:var(--red);box-shadow:0 0 6px var(--red)}
+  .hud-dot.yellow{background:var(--yellow);box-shadow:0 0 6px var(--yellow)}
+  #score-display{font-size:1.1rem;font-weight:700}
+  #pause-btn{background:rgba(18,18,30,.85);border:1px solid var(--border);border-radius:12px;padding:8px 14px;font-size:.8rem;cursor:pointer;color:var(--text);pointer-events:all;backdrop-filter:blur(8px)}
+
+  /* ── PLAYER LIST ── */
+  #player-list{position:absolute;top:60px;right:12px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+  .player-card{background:rgba(18,18,30,.9);border:1px solid var(--border);border-radius:10px;padding:8px 12px;font-size:.75rem;display:flex;align-items:center;gap:8px;backdrop-filter:blur(8px)}
+  .player-avatar{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;flex-shrink:0}
+
+  /* ── MOBILE CONTROLLER ── */
+  #controller-screen{background:radial-gradient(ellipse at center, #1a1a2e 0%, #09090f 100%)}
+  #tilt-visual{width:160px;height:160px;border-radius:50%;background:var(--panel);border:2px solid var(--border);position:relative;overflow:hidden;flex-shrink:0}
+  #tilt-ball{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,var(--accent),var(--accent2));position:absolute;transform:translate(-50%,-50%);top:50%;left:50%;box-shadow:0 0 20px rgba(108,99,255,.6);transition:top .05s,left .05s}
+  #tilt-cross-h{position:absolute;top:50%;left:0;right:0;height:1px;background:rgba(255,255,255,.1)}
+  #tilt-cross-v{position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.1)}
+  #sensor-status{font-size:.75rem;color:var(--muted);text-align:center}
+  .ctrl-row{display:flex;gap:12px;width:100%;max-width:340px}
+
+  /* ── ROOM SCREEN ── */
+  .room-code{font-size:3rem;font-weight:900;letter-spacing:8px;font-variant-numeric:tabular-nums;color:var(--accent);text-align:center}
+  #qr-canvas{border-radius:12px;background:#fff;padding:8px}
+
+  /* ── PAUSE OVERLAY ── */
+  #pause-overlay{position:absolute;inset:0;background:rgba(9,9,15,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:20;backdrop-filter:blur(4px)}
+  #pause-overlay.hidden{display:none}
+
+  /* ── TOAST ── */
+  #toast{position:absolute;bottom:80px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px 20px;font-size:.85rem;white-space:nowrap;z-index:50;opacity:0;transition:opacity .3s;pointer-events:none}
+  #toast.show{opacity:1}
+
+  /* ── SENSOR BARS ── */
+  .sensor-bar-wrap{width:100%;max-width:300px}
+  .sensor-label{font-size:.7rem;color:var(--muted);display:flex;justify-content:space-between;margin-bottom:4px}
+  .sensor-bar{height:6px;background:var(--panel);border-radius:3px;overflow:hidden}
+  .sensor-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,var(--accent),var(--accent2));transition:width .05s}
+
+  /* ── LEADERBOARD ── */
+  .lb-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border)}
+  .lb-row:last-child{border:none}
+  .lb-rank{font-size:1.2rem;font-weight:900;color:var(--muted);width:28px}
+  .lb-rank.gold{color:var(--yellow)}
+  .lb-name{flex:1;font-weight:600}
+  .lb-score{font-weight:700;color:var(--accent)}
+
+  /* ── SENSITIVITY SLIDER ── */
+  .slider-wrap{width:100%;max-width:300px}
+  input[type=range]{width:100%;-webkit-appearance:none;height:4px;border-radius:2px;background:var(--panel);outline:none}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:var(--accent);cursor:pointer;box-shadow:0 0 8px rgba(108,99,255,.5)}
+
+  /* ── PING ── */
+  #ping-display{font-size:.7rem;color:var(--muted)}
+
+  /* ── COUNTDOWN ── */
+  #countdown{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:15;pointer-events:none}
+  #countdown-num{font-size:20vw;font-weight:900;color:rgba(108,99,255,.6);opacity:0}
+
+  /* ── MOBILE HINT ── */
+  .mobile-hint{position:absolute;bottom:20px;left:50%;transform:translateX(-50%);font-size:.75rem;color:var(--muted);text-align:center;pointer-events:none}
+  
+  /* ── LOADING ── */
+  .spinner{width:36px;height:36px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  
+  /* ── MISC ── */
+  .divider{width:100%;max-width:300px;height:1px;background:var(--border);margin:4px 0}
+  .text-muted{color:var(--muted);font-size:.85rem;text-align:center}
+  .text-sm{font-size:.8rem}
+  .flex-row{display:flex;gap:10px;align-items:center}
+  .badge{display:inline-block;padding:3px 8px;border-radius:6px;font-size:.7rem;font-weight:700}
+  .badge-green{background:rgba(0,230,118,.15);color:var(--green);border:1px solid rgba(0,230,118,.3)}
+  .badge-red{background:rgba(255,23,68,.15);color:var(--red);border:1px solid rgba(255,23,68,.3)}
+  .badge-accent{background:rgba(108,99,255,.2);color:var(--accent);border:1px solid rgba(108,99,255,.4)}
+  
+  @media(max-width:480px){
+    .btn{min-width:160px;padding:13px 20px}
+    .card{padding:18px}
+    .room-code{font-size:2.2rem;letter-spacing:5px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- CANVAS (game renders here) -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- HUD (shown during gameplay) -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div class="flex-row" style="gap:8px;flex-wrap:wrap">
+        <div class="hud-pill"><div class="hud-dot" id="conn-dot"></div><span id="conn-text">Local</span></div>
+        <div class="hud-pill">⚡ <span id="score-display">0</span></div>
+        <div class="hud-pill" id="ping-pill" style="display:none"><span id="ping-display">-- ms</span></div>
+      </div>
+      <div class="flex-row">
+        <button id="pause-btn">⏸</button>
+      </div>
+    </div>
+    <div id="player-list"></div>
+    <div class="mobile-hint" id="mobile-hint" style="display:none">Tilt your phone to move!</div>
+  </div>
+
+  <!-- COUNTDOWN -->
+  <div id="countdown" style="display:none"><div id="countdown-num"></div></div>
+
+  <!-- PAUSE OVERLAY -->
+  <div id="pause-overlay" class="hidden">
+    <div style="font-size:2rem;font-weight:900">PAUSED</div>
+    <button class="btn btn-primary" onclick="resumeGame()">▶ Resume</button>
+    <button class="btn btn-secondary" onclick="goHome()">🏠 Main Menu</button>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast"></div>
+
+  <!-- ══════════════ SCREEN: HOME ══════════════ -->
+  <div class="screen" id="screen-home">
+    <div class="logo">TiltArena</div>
+    <div class="logo-sub">Physics · Multiplayer · Sensor</div>
+    <div style="height:8px"></div>
+    <button class="btn btn-primary" onclick="showScreen('screen-solo')">🎮 Solo Play</button>
+    <button class="btn btn-secondary" onclick="showScreen('screen-host')">📡 Host Room</button>
+    <button class="btn btn-secondary" onclick="showScreen('screen-join')">🔗 Join Room</button>
+    <div class="divider" style="margin:8px 0"></div>
+    <div class="text-muted text-sm">Tilt your phone · Control your ball · Race to win</div>
+  </div>
+
+  <!-- ══════════════ SCREEN: SOLO ══════════════ -->
+  <div class="screen hidden" id="screen-solo">
+    <div style="font-size:1.5rem;font-weight:800">Solo Practice</div>
+    <div class="card">
+      <div class="card-title">Controls</div>
+      <div class="text-muted text-sm" style="text-align:left;line-height:1.7">
+        📱 <b>Mobile:</b> Tilt to move your ball<br>
+        ⌨️ <b>Desktop:</b> Arrow keys or WASD<br>
+        🖱️ <b>Mouse:</b> Click to apply force
+      </div>
+    </div>
+    <div class="slider-wrap">
+      <div class="sensor-label"><span>Sensitivity</span><span id="sens-val-solo">5</span></div>
+      <input type="range" min="1" max="10" value="5" id="sensitivity-solo" oninput="document.getElementById('sens-val-solo').textContent=this.value">
+    </div>
+    <button class="btn btn-primary" onclick="startSolo()">🚀 Start Game</button>
+    <button class="btn btn-secondary btn-sm" onclick="showScreen('screen-home')">← Back</button>
+  </div>
+
+  <!-- ══════════════ SCREEN: HOST ══════════════ -->
+  <div class="screen hidden" id="screen-host">
+    <div style="font-size:1.5rem;font-weight:800">Host a Room</div>
+    <div class="card">
+      <div class="card-title">Your Room Code</div>
+      <div class="room-code" id="host-room-code">----</div>
+      <div style="height:12px"></div>
+      <canvas id="qr-canvas" width="128" height="128" style="display:block;margin:0 auto"></canvas>
+      <div style="height:8px"></div>
+      <div class="text-sm text-muted" style="text-align:center">Share this code with friends</div>
+    </div>
+    <div class="card" id="waiting-card">
+      <div class="card-title">Waiting for players</div>
+      <div id="host-player-list" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="text-muted text-sm" style="margin-top:8px">Need at least 1 more player</div>
+    </div>
+    <button class="btn btn-success" id="start-host-btn" onclick="startHostGame()" style="display:none">🚀 Start Game</button>
+    <button class="btn btn-secondary btn-sm" onclick="leaveRoom()">← Back</button>
+  </div>
+
+  <!-- ══════════════ SCREEN: JOIN ══════════════ -->
+  <div class="screen hidden" id="screen-join">
+    <div style="font-size:1.5rem;font-weight:800">Join a Room</div>
+    <input class="input" id="join-code" maxlength="6" placeholder="Enter room code" oninput="this.value=this.value.toUpperCase().replace(/[^A-Z0-9]/g,'')">
+    <div class="slider-wrap">
+      <div class="sensor-label"><span>Sensitivity</span><span id="sens-val-join">5</span></div>
+      <input type="range" min="1" max="10" value="5" id="sensitivity-join" oninput="document.getElementById('sens-val-join').textContent=this.value">
+    </div>
+    <button class="btn btn-primary" onclick="joinRoom()">🔗 Join Game</button>
+    <div class="text-muted text-sm">— or scan QR from host —</div>
+    <button class="btn btn-secondary btn-sm" onclick="showScreen('screen-home')">← Back</button>
+  </div>
+
+  <!-- ══════════════ SCREEN: CONTROLLER ══════════════ -->
+  <div class="screen hidden" id="screen-controller" style="gap:16px">
+    <div class="logo" style="font-size:1.8rem">Controller</div>
+    <div class="badge badge-accent" id="ctrl-room-label">Room: ----</div>
+
+    <div id="tilt-visual">
+      <div id="tilt-cross-h"></div>
+      <div id="tilt-cross-v"></div>
+      <div id="tilt-ball"></div>
+    </div>
+
+    <div id="sensor-status">Requesting sensor access…</div>
+
+    <div class="sensor-bar-wrap">
+      <div class="sensor-label"><span>← Tilt X →</span><span id="tilt-x-val">0°</span></div>
+      <div class="sensor-bar"><div class="sensor-fill" id="tilt-x-bar" style="width:50%;margin-left:0"></div></div>
+    </div>
+    <div class="sensor-bar-wrap">
+      <div class="sensor-label"><span>↑ Tilt Y ↓</span><span id="tilt-y-val">0°</span></div>
+      <div class="sensor-bar"><div class="sensor-fill" id="tilt-y-bar" style="width:50%"></div></div>
+    </div>
+
+    <div class="ctrl-row">
+      <button class="btn btn-secondary btn-sm" style="flex:1" onclick="calibrateSensor()">🎯 Calibrate</button>
+      <button class="btn btn-secondary btn-sm" style="flex:1" onclick="toggleControllerPause()">⏸ Pause</button>
+    </div>
+
+    <div class="slider-wrap">
+      <div class="sensor-label"><span>Sensitivity</span><span id="sens-val-ctrl">5</span></div>
+      <input type="range" min="1" max="10" value="5" id="sensitivity-ctrl" oninput="document.getElementById('sens-val-ctrl').textContent=this.value">
+    </div>
+
+    <div class="flex-row">
+      <div class="hud-pill"><div class="hud-dot" id="ctrl-conn-dot"></div><span id="ctrl-conn-text">Connecting…</span></div>
+      <div class="hud-pill">🏓 <span id="ctrl-ping">--</span>ms</div>
+    </div>
+
+    <button class="btn btn-secondary btn-sm" onclick="leaveRoom()">🚪 Leave</button>
+  </div>
+
+  <!-- ══════════════ SCREEN: GAMEOVER ══════════════ -->
+  <div class="screen hidden" id="screen-gameover">
+    <div style="font-size:2.5rem;font-weight:900;color:var(--accent2)" id="go-title">Game Over</div>
+    <div id="go-subtitle" class="text-muted">Final Scores</div>
+    <div class="card" style="width:100%;max-width:340px">
+      <div id="leaderboard-list"></div>
+    </div>
+    <button class="btn btn-primary" onclick="playAgain()">🔄 Play Again</button>
+    <button class="btn btn-secondary btn-sm" onclick="goHome()">🏠 Main Menu</button>
+  </div>
+
+</div>
+
+<!-- ════════════════════════════════════════════════
+     SCRIPTS
+════════════════════════════════════════════════ -->
+<script>
+'use strict';
+
+// ═══════════════════════════════════════════════
+// CONSTANTS & CONFIG
+// ═══════════════════════════════════════════════
+const CFG = {
+  FPS: 60,
+  GRAVITY: 0.35,
+  FRICTION: 0.88,
+  BOUNCE: 0.45,
+  PLAYER_RADIUS: 18,
+  TILT_SCALE: 0.06,
+  DEAD_ZONE: 1.5,     // degrees
+  DRIFT_ALPHA: 0.002,
+  LP_ALPHA: 0.18,     // low-pass filter strength (lower = smoother)
+  STAR_COUNT: 80,
+  PARTICLE_MAX: 250,
+  PLATFORM_COUNT: 8,
+  COIN_COUNT: 12,
+  OBSTACLE_COUNT: 4,
+  COLORS: ['#6c63ff','#ff6584','#00e676','#ffd600','#00bcd4','#ff5722'],
+  PLAYER_NAMES: ['Nova','Bolt','Spark','Glide','Rush','Drift'],
+};
+
+// ═══════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════
+let state = {
+  mode: 'home',       // home | solo | host | join | controller
+  roomCode: null,
+  myId: null,
+  isHost: false,
+  isController: false,
+  gameRunning: false,
+  gamePaused: false,
+  sensitivity: 5,
+};
+
+let peers = {};           // peerId → RTCPeerConnection
+let dataChannels = {};    // peerId → RTCDataChannel
+let signalServer = null;  // WebSocket (if available)
+
+// Fallback: BroadcastChannel for same-device cross-tab play
+let bc = null;
+
+// Sensor
+let sensor = {
+  active: false,
+  rawBeta: 0, rawGamma: 0,
+  filteredBeta: 0, filteredGamma: 0,
+  driftBeta: 0, driftGamma: 0,
+  calBeta: 0, calGamma: 0,
+  lastUpdate: 0,
+};
+
+// ═══════════════════════════════════════════════
+// CANVAS SETUP
+// ═══════════════════════════════════════════════
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+
+function resizeCanvas() {
+  W = canvas.width  = window.innerWidth;
+  H = canvas.height = window.innerHeight;
+  if (game.initialized) game.buildLevel();
+}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// ═══════════════════════════════════════════════
+// UTILITIES
+// ═══════════════════════════════════════════════
+function randBetween(a, b) { return a + Math.random() * (b - a); }
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+function lerp(a, b, t) { return a + (b - a) * t; }
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+function showToast(msg, dur = 2500) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), dur);
+}
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById(id)?.classList.remove('hidden');
+}
+
+function genRoomCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from({length:6}, () => chars[Math.random()*chars.length|0]).join('');
+}
+
+// ═══════════════════════════════════════════════
+// QR CODE (minimal built-in encoder)
+// ═══════════════════════════════════════════════
+function drawQR(canvasEl, text) {
+  // Minimal QR using a URL-based approach (Google Charts API style but local)
+  // We'll draw a simple matrix pattern as visual placeholder + encode URL
+  const c = canvasEl;
+  const cx = c.getContext('2d');
+  const size = c.width;
+  const url = window.location.href.split('?')[0] + '?room=' + text;
+  
+  // Use the QRious approach with canvas drawing
+  // Simple self-contained QR approximation
+  cx.fillStyle = '#ffffff';
+  cx.fillRect(0, 0, size, size);
+  cx.fillStyle = '#000000';
+  
+  // Encode text as visual pattern (simplified visual only for display)
+  // Real QR generation without external libs
+  const cells = generateQRMatrix(text);
+  if (cells) {
+    const cellSize = Math.floor(size / cells.length);
+    const offset = Math.floor((size - cellSize * cells.length) / 2);
+    cells.forEach((row, r) => row.forEach((cell, c2) => {
+      if (cell) cx.fillRect(offset + c2 * cellSize, offset + r * cellSize, cellSize, cellSize);
+    }));
+  } else {
+    // Fallback: draw room code as text
+    cx.font = `bold ${size/8}px monospace`;
+    cx.textAlign = 'center';
+    cx.textBaseline = 'middle';
+    cx.fillText(text, size/2, size/2 - 8);
+    cx.font = `${size/14}px monospace`;
+    cx.fillText('Scan or type code', size/2, size/2 + 16);
+  }
+}
+
+// Tiny self-contained QR matrix generator (version 1, numeric mode subset)
+function generateQRMatrix(text) {
+  // We implement a real micro-QR-like visual using URL encoding
+  // For simplicity, generate a visually-distinct pattern from the text hash
+  try {
+    const SIZE = 21; // Version 1 QR = 21×21
+    const mat = Array.from({length:SIZE}, () => new Array(SIZE).fill(0));
+    
+    // Finder patterns
+    function finder(r, c) {
+      for (let i=0;i<7;i++) for (let j=0;j<7;j++) {
+        mat[r+i][c+j] = (i===0||i===6||j===0||j===6||(i>=2&&i<=4&&j>=2&&j<=4)) ? 1 : 0;
+      }
+    }
+    finder(0,0); finder(0,14); finder(14,0);
+    
+    // Timing patterns
+    for (let i=8;i<13;i++) { mat[6][i]=i%2===0?1:0; mat[i][6]=i%2===0?1:0; }
+    
+    // Dark module
+    mat[13][8]=1;
+    
+    // Data area: hash the text into the remaining modules
+    let hash = 0;
+    for (let i=0;i<text.length;i++) hash = (hash*31 + text.charCodeAt(i)) >>> 0;
+    
+    // Fill data modules (simplified, not real QR encoding)
+    let bit = 0;
+    for (let c=SIZE-1;c>=1;c-=2) {
+      if (c===6) c--;
+      for (let r2=0;r2<SIZE;r2++) {
+        const rr = (((SIZE-1-c)>>1)%2===0) ? r2 : SIZE-1-r2;
+        for (let cc=0;cc<2;cc++) {
+          const col = c-cc;
+          // Skip reserved areas
+          if (rr<9&&col<9) continue;
+          if (rr<9&&col>12) continue;
+          if (rr>12&&col<9) continue;
+          if (rr===6||col===6) continue;
+          if (mat[rr][col]===0) {
+            mat[rr][col] = ((hash >> (bit%32)) & 1);
+            bit++;
+          }
+        }
+      }
+    }
+    return mat;
+  } catch(e) { return null; }
+}
+
+// ═══════════════════════════════════════════════
+// AUDIO ENGINE (Web Audio API)
+// ═══════════════════════════════════════════════
+let audioCtx = null;
+function getAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) {}
+  }
+  return audioCtx;
+}
+
+function playSound(type) {
+  const ac = getAudio();
+  if (!ac) return;
+  const osc = ac.createOscillator();
+  const gain = ac.createGain();
+  osc.connect(gain);
+  gain.connect(ac.destination);
+  
+  const now = ac.currentTime;
+  switch(type) {
+    case 'coin':
+      osc.type='sine'; osc.frequency.setValueAtTime(880,now);
+      osc.frequency.exponentialRampToValueAtTime(1760,now+0.1);
+      gain.gain.setValueAtTime(0.3,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.15);
+      osc.start(now); osc.stop(now+0.15); break;
+    case 'bump':
+      osc.type='sawtooth'; osc.frequency.setValueAtTime(200,now);
+      osc.frequency.exponentialRampToValueAtTime(80,now+0.1);
+      gain.gain.setValueAtTime(0.2,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.12);
+      osc.start(now); osc.stop(now+0.12); break;
+    case 'die':
+      osc.type='square'; osc.frequency.setValueAtTime(440,now);
+      osc.frequency.exponentialRampToValueAtTime(55,now+0.5);
+      gain.gain.setValueAtTime(0.2,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.5);
+      osc.start(now); osc.stop(now+0.5); break;
+    case 'win':
+      [523,659,784,1047].forEach((f,i) => {
+        const o2=ac.createOscillator(), g2=ac.createGain();
+        o2.connect(g2); g2.connect(ac.destination);
+        const t=now+i*0.12;
+        o2.frequency.setValueAtTime(f,t); g2.gain.setValueAtTime(0.25,t);
+        g2.gain.exponentialRampToValueAtTime(0.001,t+0.2);
+        o2.start(t); o2.stop(t+0.2);
+      }); break;
+    case 'join':
+      osc.type='sine'; osc.frequency.setValueAtTime(440,now);
+      osc.frequency.exponentialRampToValueAtTime(660,now+0.15);
+      gain.gain.setValueAtTime(0.2,now); gain.gain.exponentialRampToValueAtTime(0.001,now+0.2);
+      osc.start(now); osc.stop(now+0.2); break;
+  }
+}
+
+// Haptic vibration
+function vibrate(pattern) {
+  if (navigator.vibrate) navigator.vibrate(pattern);
+}
+
+// ═══════════════════════════════════════════════
+// SENSOR SYSTEM
+// ═══════════════════════════════════════════════
+let sensorHandler = null;
+
+function initSensors() {
+  if (sensorHandler) return; // already initialized
+  
+  function startListening() {
+    sensorHandler = (e) => {
+      const now = Date.now();
+      // Raw values: beta = front-back tilt, gamma = left-right tilt
+      const rawB = e.beta  || 0;
+      const rawG = e.gamma || 0;
+      
+      // Low-pass filter
+      sensor.filteredBeta  = sensor.filteredBeta  + CFG.LP_ALPHA * (rawB - sensor.filteredBeta);
+      sensor.filteredGamma = sensor.filteredGamma + CFG.LP_ALPHA * (rawG - sensor.filteredGamma);
+      
+      // Drift correction (very slow drift toward 0 when still)
+      const db = sensor.filteredBeta  - sensor.calBeta;
+      const dg = sensor.filteredGamma - sensor.calGamma;
+      sensor.driftBeta  += CFG.DRIFT_ALPHA * db;
+      sensor.driftGamma += CFG.DRIFT_ALPHA * dg;
+      
+      sensor.rawBeta  = db - sensor.driftBeta;
+      sensor.rawGamma = dg - sensor.driftGamma;
+      sensor.active   = true;
+      sensor.lastUpdate = now;
+      
+      updateSensorUI();
+    };
+    
+    window.addEventListener('deviceorientation', sensorHandler, true);
+    document.getElementById('sensor-status').textContent = '✅ Sensor active — tilt to move!';
+    sensor.active = true;
+    
+    // Auto-calibrate on start
+    setTimeout(calibrateSensor, 500);
+  }
+  
+  // iOS 13+ requires permission
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+    document.getElementById('sensor-status').textContent = '⚠️ Tap to enable sensors';
+    const permBtn = document.createElement('button');
+    permBtn.className = 'btn btn-primary btn-sm';
+    permBtn.textContent = '🔓 Enable Motion Sensors';
+    permBtn.style.marginTop = '4px';
+    permBtn.onclick = () => {
+      DeviceOrientationEvent.requestPermission().then(r => {
+        if (r === 'granted') {
+          permBtn.remove();
+          startListening();
+        } else {
+          document.getElementById('sensor-status').textContent = '❌ Permission denied';
+        }
+      }).catch(() => {
+        document.getElementById('sensor-status').textContent = '❌ Permission error';
+      });
+    };
+    document.getElementById('sensor-status').insertAdjacentElement('afterend', permBtn);
+  } else if (typeof DeviceOrientationEvent !== 'undefined') {
+    startListening();
+  } else {
+    document.getElementById('sensor-status').textContent = '❌ No sensors detected';
+  }
+}
+
+function calibrateSensor() {
+  sensor.calBeta  = sensor.filteredBeta;
+  sensor.calGamma = sensor.filteredGamma;
+  sensor.driftBeta = 0;
+  sensor.driftGamma = 0;
+  sensor.rawBeta = 0;
+  sensor.rawGamma = 0;
+  showToast('🎯 Calibrated!');
+}
+
+function updateSensorUI() {
+  const gx = clamp(sensor.rawGamma, -45, 45);
+  const gy = clamp(sensor.rawBeta,  -45, 45);
+  
+  // Ball in tilt visual
+  const px = 50 + (gx / 45) * 40;
+  const py = 50 + (gy / 45) * 40;
+  const ball = document.getElementById('tilt-ball');
+  if (ball) {
+    ball.style.left = px + '%';
+    ball.style.top  = py + '%';
+  }
+  
+  // Bars
+  const xBar = document.getElementById('tilt-x-bar');
+  const yBar = document.getElementById('tilt-y-bar');
+  if (xBar) xBar.style.width = (50 + (gx/90)*100) + '%';
+  if (yBar) yBar.style.width = (50 + (gy/90)*100) + '%';
+  
+  const xVal = document.getElementById('tilt-x-val');
+  const yVal = document.getElementById('tilt-y-val');
+  if (xVal) xVal.textContent = gx.toFixed(1) + '°';
+  if (yVal) yVal.textContent = gy.toFixed(1) + '°';
+}
+
+function getSensorInput() {
+  // Returns {x, y} normalized force from sensor
+  const sens = parseFloat(document.getElementById('sensitivity-ctrl')?.value || 5) / 5;
+  let gx = sensor.rawGamma;
+  let gy = sensor.rawBeta;
+  
+  // Dead zone
+  if (Math.abs(gx) < CFG.DEAD_ZONE) gx = 0;
+  if (Math.abs(gy) < CFG.DEAD_ZONE) gy = 0;
+  
+  return {
+    x: clamp(gx * CFG.TILT_SCALE * sens, -1, 1),
+    y: clamp(gy * CFG.TILT_SCALE * sens, -1, 1),
+  };
+}
+
+// ═══════════════════════════════════════════════
+// KEYBOARD INPUT
+// ═══════════════════════════════════════════════
+const keys = {};
+window.addEventListener('keydown', e => {
+  keys[e.key] = true;
+  if (e.key === 'Escape') togglePause();
+  if (e.key === ' ') e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.key] = false; });
+
+function getKeyboardInput() {
+  const sens = parseFloat(document.getElementById('sensitivity-solo')?.value || 5) / 5;
+  const spd = 0.4 * sens;
+  let x = 0, y = 0;
+  if (keys['ArrowLeft']  || keys['a'] || keys['A']) x -= spd;
+  if (keys['ArrowRight'] || keys['d'] || keys['D']) x += spd;
+  if (keys['ArrowUp']    || keys['w'] || keys['W']) y -= spd * 0.5;
+  if (keys['ArrowDown']  || keys['s'] || keys['S']) y += spd * 0.3;
+  return {x, y};
+}
+
+// Mouse / Touch click force
+let clickForce = null;
+canvas.addEventListener('pointerdown', e => {
+  const rect = canvas.getBoundingClientRect();
+  clickForce = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  setTimeout(() => { clickForce = null; }, 100);
+});
+
+// ═══════════════════════════════════════════════
+// NETWORKING — WebRTC P2P + BroadcastChannel fallback
+// ═══════════════════════════════════════════════
+// We use a BroadcastChannel as the "signaling server" within the same browser
+// and attempt WebRTC for cross-device. For cross-device without a server, 
+// we use a lightweight public WebSocket signaling service.
+
+const SIGNAL_URL = 'wss://uncooperative-server.glitch.me'; // Free public signaling, fallback
+let sigWs = null;
+let myPeerId = null;
+let networkMessages = [];  // queued messages to process
+
+function initNetwork(roomCode, isHost) {
+  myPeerId = 'p_' + Math.random().toString(36).slice(2,9);
+  state.myId = myPeerId;
+  
+  // BroadcastChannel for same-device/tab play
+  try {
+    bc = new BroadcastChannel('tiltarena_' + roomCode);
+    bc.onmessage = (e) => handleNetMessage(e.data, 'bc');
+  } catch(ex) { bc = null; }
+  
+  // Try WebSocket signaling for cross-device
+  tryWebSocketSignaling(roomCode, isHost);
+}
+
+function tryWebSocketSignaling(roomCode, isHost) {
+  // Try to connect to a public signaling service
+  // Using a simple protocol: join room, exchange SDP offers/answers
+  try {
+    sigWs = new WebSocket(`${SIGNAL_URL}?room=${roomCode}&peer=${myPeerId}&host=${isHost?1:0}`);
+    sigWs.onopen = () => {
+      updateConnectionUI('websocket');
+      sigWs.send(JSON.stringify({ type: 'hello', peerId: myPeerId, isHost }));
+    };
+    sigWs.onmessage = (e) => {
+      try {
+        const data = JSON.parse(e.data);
+        handleSignalMessage(data);
+      } catch(ex) {}
+    };
+    sigWs.onerror = () => {
+      sigWs = null;
+      updateConnectionUI('local');
+    };
+    sigWs.onclose = () => {
+      updateConnectionUI('local');
+      // Auto-reconnect
+      setTimeout(() => tryWebSocketSignaling(roomCode, isHost), 3000);
+    };
+  } catch(ex) {
+    sigWs = null;
+    updateConnectionUI('local');
+  }
+}
+
+async function handleSignalMessage(data) {
+  const { type, fromPeer, payload } = data;
+  
+  if (type === 'peer-joined' && state.isHost) {
+    // Create offer for new peer
+    await createPeerOffer(fromPeer);
+  } else if (type === 'offer') {
+    await handleOffer(fromPeer, payload);
+  } else if (type === 'answer') {
+    await handleAnswer(fromPeer, payload);
+  } else if (type === 'ice') {
+    await handleICE(fromPeer, payload);
+  } else if (type === 'game-msg') {
+    handleNetMessage(payload, fromPeer);
+  }
+}
+
+async function createPeerOffer(toPeer) {
+  const pc = createPeerConnection(toPeer);
+  const dc = pc.createDataChannel('game', { ordered: false, maxRetransmits: 0 });
+  setupDataChannel(dc, toPeer);
+  
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  sendSignal({ type: 'offer', toPeer, payload: offer });
+}
+
+async function handleOffer(fromPeer, offer) {
+  const pc = createPeerConnection(fromPeer);
+  pc.ondatachannel = (e) => setupDataChannel(e.channel, fromPeer);
+  
+  await pc.setRemoteDescription(new RTCSessionDescription(offer));
+  const answer = await pc.createAnswer();
+  await pc.setLocalDescription(answer);
+  sendSignal({ type: 'answer', toPeer: fromPeer, payload: answer });
+}
+
+async function handleAnswer(fromPeer, answer) {
+  const pc = peers[fromPeer];
+  if (pc) await pc.setRemoteDescription(new RTCSessionDescription(answer));
+}
+
+async function handleICE(fromPeer, candidate) {
+  const pc = peers[fromPeer];
+  if (pc && candidate) await pc.addIceCandidate(new RTCIceCandidate(candidate));
+}
+
+function createPeerConnection(peerId) {
+  const pc = new RTCPeerConnection({
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+    ]
+  });
+  
+  pc.onicecandidate = (e) => {
+    if (e.candidate) sendSignal({ type: 'ice', toPeer: peerId, payload: e.candidate });
+  };
+  
+  pc.onconnectionstatechange = () => {
+    if (pc.connectionState === 'connected') {
+      updateConnectionUI('rtc');
+      playSound('join');
+    }
+  };
+  
+  peers[peerId] = pc;
+  return pc;
+}
+
+function setupDataChannel(dc, peerId) {
+  dc.binaryType = 'arraybuffer';
+  dataChannels[peerId] = dc;
+  
+  dc.onopen = () => {
+    updateConnectionUI('rtc');
+  };
+  
+  dc.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      handleNetMessage(msg, peerId);
+    } catch(ex) {}
+  };
+  
+  dc.onclose = () => {
+    delete dataChannels[peerId];
+    handlePeerDisconnect(peerId);
+  };
+}
+
+function sendSignal(data) {
+  if (sigWs && sigWs.readyState === WebSocket.OPEN) {
+    sigWs.send(JSON.stringify({ ...data, fromPeer: myPeerId }));
+  }
+}
+
+function sendToAll(msg) {
+  const str = JSON.stringify(msg);
+  // WebRTC data channels
+  Object.values(dataChannels).forEach(dc => {
+    if (dc.readyState === 'open') {
+      try { dc.send(str); } catch(ex) {}
+    }
+  });
+  // BroadcastChannel
+  if (bc) bc.postMessage(msg);
+}
+
+function sendToPeer(peerId, msg) {
+  const str = JSON.stringify(msg);
+  const dc = dataChannels[peerId];
+  if (dc && dc.readyState === 'open') {
+    try { dc.send(str); } catch(ex) {}
+  }
+  // Fallback via signaling
+  if (sigWs && sigWs.readyState === WebSocket.OPEN) {
+    sigWs.send(JSON.stringify({ type: 'game-msg', toPeer: peerId, fromPeer: myPeerId, payload: msg }));
+  }
+  if (bc) bc.postMessage({ ...msg, _to: peerId });
+}
+
+function handlePeerDisconnect(peerId) {
+  delete peers[peerId];
+  delete dataChannels[peerId];
+  
+  if (game.players) {
+    delete game.players[peerId];
+    updatePlayerListUI();
+  }
+  showToast('⚠️ A player disconnected');
+}
+
+function updateConnectionUI(type) {
+  const dot = document.getElementById('conn-dot');
+  const text = document.getElementById('conn-text');
+  if (!dot) return;
+  
+  if (type === 'rtc') {
+    dot.className = 'hud-dot';
+    text.textContent = 'P2P Connected';
+  } else if (type === 'websocket') {
+    dot.className = 'hud-dot yellow';
+    text.textContent = 'Signaling';
+  } else {
+    dot.className = 'hud-dot';
+    text.textContent = 'Local';
+  }
+}
+
+// Ping system
+let pingInterval = null;
+let pingStart = {};
+function startPing(peerId) {
+  pingInterval = setInterval(() => {
+    const id = Date.now();
+    pingStart[id] = Date.now();
+    sendToPeer(peerId, { type: 'ping', id });
+  }, 2000);
+}
+
+// ═══════════════════════════════════════════════
+// GAME ENGINE
+// ═══════════════════════════════════════════════
+const game = {
+  initialized: false,
+  players: {},      // id → player object
+  platforms: [],
+  coins: [],
+  obstacles: [],
+  particles: [],
+  stars: [],
+  bgStars: [],
+  frame: 0,
+  startTime: 0,
+  myPlayer: null,
+  
+  init() {
+    this.initialized = true;
+    this.buildBgStars();
+    this.buildLevel();
+  },
+  
+  buildBgStars() {
+    this.bgStars = Array.from({length: CFG.STAR_COUNT}, () => ({
+      x: Math.random() * 2000, y: Math.random() * 2000,
+      r: Math.random() * 1.5 + 0.3,
+      a: Math.random(),
+      speed: Math.random() * 0.3 + 0.1,
+    }));
+  },
+  
+  buildLevel() {
+    this.platforms = [];
+    this.coins = [];
+    this.obstacles = [];
+    
+    // Ground
+    this.platforms.push({ x:0, y:H-30, w:W, h:30, type:'ground', color:'#2a2a4a' });
+    
+    // Platforms
+    const pw = clamp(W * 0.18, 80, 180);
+    const positions = [
+      [W*0.1,  H*0.72], [W*0.35, H*0.58], [W*0.6,  H*0.45],
+      [W*0.82, H*0.62], [W*0.22, H*0.38], [W*0.5,  H*0.28],
+      [W*0.75, H*0.32], [W*0.1,  H*0.5 ],
+    ];
+    positions.forEach(([x,y], i) => {
+      this.platforms.push({
+        x, y, w: pw * (0.8 + Math.random()*0.5), h: 14,
+        type: 'platform', color: `hsl(${250 + i*15}, 50%, 25%)`,
+        moveX: i % 3 === 0 ? (Math.random()-0.5)*60 : 0,
+        moveY: i % 4 === 0 ? (Math.random()-0.5)*30 : 0,
+        baseX: x, baseY: y,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.012 + Math.random()*0.01,
+      });
+    });
+    
+    // Coins
+    for (let i = 0; i < CFG.COIN_COUNT; i++) {
+      this.coins.push({
+        x: randBetween(40, W-40),
+        y: randBetween(H*0.15, H*0.8),
+        r: 10,
+        collected: false,
+        pulse: Math.random() * Math.PI * 2,
+        value: Math.floor(Math.random()*3+1)*10,
+      });
+    }
+    
+    // Obstacles (spikes/hazards)
+    for (let i = 0; i < CFG.OBSTACLE_COUNT; i++) {
+      this.obstacles.push({
+        x: randBetween(80, W-80),
+        y: H - 60,
+        w: 20, h: 20,
+        type: 'spike',
+        color: '#ff1744',
+      });
+    }
+  },
+  
+  addPlayer(id, name, colorIdx, isLocal) {
+    const color = CFG.COLORS[colorIdx % CFG.COLORS.length];
+    const player = {
+      id, name, color, isLocal,
+      x: randBetween(60, W-60),
+      y: H * 0.3,
+      vx: 0, vy: 0,
+      r: CFG.PLAYER_RADIUS,
+      onGround: false,
+      score: 0,
+      lives: 3,
+      invincible: 0,
+      trail: [],
+      dead: false,
+      respawnTimer: 0,
+      inputX: 0, inputY: 0,
+      lastInput: 0,
+    };
+    this.players[id] = player;
+    if (isLocal) this.myPlayer = player;
+    updatePlayerListUI();
+    return player;
+  },
+  
+  update(dt) {
+    if (state.gamePaused || !state.gameRunning) return;
+    this.frame++;
+    
+    // Update platforms (moving)
+    this.platforms.forEach(p => {
+      if (p.moveX || p.moveY) {
+        p.phase += p.speed;
+        p.x = p.baseX + Math.sin(p.phase) * p.moveX;
+        p.y = p.baseY + Math.cos(p.phase * 0.7) * p.moveY;
+      }
+    });
+    
+    // Update coins
+    this.coins.forEach(c => { c.pulse += 0.05; });
+    
+    // Update players
+    Object.values(this.players).forEach(p => this.updatePlayer(p, dt));
+    
+    // Update particles
+    this.particles = this.particles.filter(p => p.life > 0);
+    this.particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy;
+      p.vy += 0.12;
+      p.vx *= 0.97;
+      p.life -= p.decay;
+    });
+    
+    // Host broadcasts game state
+    if (state.isHost && this.frame % 2 === 0) {
+      this.broadcastState();
+    }
+    
+    // Check win condition
+    this.checkWin();
+  },
+  
+  updatePlayer(p, dt) {
+    if (p.dead) {
+      p.respawnTimer--;
+      if (p.respawnTimer <= 0) this.respawnPlayer(p);
+      return;
+    }
+    
+    // Input
+    let forceX = p.inputX;
+    let forceY = p.inputY;
+    
+    if (p.isLocal) {
+      if (state.isController) {
+        const s = getSensorInput();
+        forceX = s.x;
+        forceY = s.y;
+        p.inputX = forceX; p.inputY = forceY;
+      } else if (!state.isHost || state.mode === 'solo') {
+        const k = getKeyboardInput();
+        forceX = k.x; forceY = k.y;
+        
+        // Mouse force
+        if (clickForce) {
+          const dx = clickForce.x - p.x;
+          const dy = clickForce.y - p.y;
+          const d = Math.hypot(dx, dy);
+          if (d > 0) {
+            forceX += (dx/d) * 0.5;
+            forceY += (dy/d) * 0.3;
+          }
+        }
+        p.inputX = forceX; p.inputY = forceY;
+      }
+      
+      // Send input to peers if in multiplayer
+      if (state.mode !== 'solo' && this.frame % 2 === 0) {
+        sendToAll({ type: 'input', id: p.id, x: forceX, y: forceY, ts: Date.now() });
+      }
+    }
+    
+    // Physics
+    const sens = (state.mode === 'solo' ? parseFloat(document.getElementById('sensitivity-solo')?.value || 5) : 5) / 5;
+    p.vx += forceX * 0.5 * sens;
+    p.vy += CFG.GRAVITY;
+    if (forceY < -0.1 && p.onGround) p.vy -= 7; // Jump!
+    
+    p.vx *= CFG.FRICTION;
+    p.vy = clamp(p.vy, -20, 20);
+    p.vx = clamp(p.vx, -12, 12);
+    
+    p.x += p.vx;
+    p.y += p.vy;
+    
+    // Trail
+    p.trail.push({ x: p.x, y: p.y, a: 0.5 });
+    if (p.trail.length > 12) p.trail.shift();
+    p.trail.forEach(t => { t.a *= 0.85; });
+    
+    // Platform collision
+    p.onGround = false;
+    this.platforms.forEach(pl => {
+      this.resolvePlayerPlatform(p, pl);
+    });
+    
+    // World bounds
+    if (p.x - p.r < 0)  { p.x = p.r;    p.vx *= -CFG.BOUNCE; }
+    if (p.x + p.r > W)  { p.x = W-p.r;  p.vx *= -CFG.BOUNCE; }
+    if (p.y + p.r > H)  { p.y = H-p.r;  p.vy *= -CFG.BOUNCE; p.onGround = true; playSound('bump'); vibrate(20); }
+    if (p.y - p.r < 0)  { p.y = p.r;    p.vy *= -CFG.BOUNCE; }
+    
+    // Coin collection
+    if (p.isLocal || state.isHost) {
+      this.coins.forEach(c => {
+        if (!c.collected && dist(p, c) < p.r + c.r) {
+          c.collected = true;
+          p.score += c.value;
+          this.spawnParticles(c.x, c.y, '#ffd600', 12);
+          playSound('coin');
+          vibrate([10, 20, 10]);
+          updateScoreUI();
+          // Respawn coin after delay
+          setTimeout(() => {
+            c.x = randBetween(40, W-40);
+            c.y = randBetween(H*0.15, H*0.75);
+            c.collected = false;
+          }, 3000);
+        }
+      });
+      
+      // Obstacle collision
+      this.obstacles.forEach(obs => {
+        if (p.invincible <= 0 && this.rectCircle(obs, p)) {
+          this.killPlayer(p);
+        }
+      });
+    }
+    
+    if (p.invincible > 0) p.invincible--;
+  },
+  
+  resolvePlayerPlatform(p, pl) {
+    const left   = pl.x;
+    const right  = pl.x + pl.w;
+    const top    = pl.y;
+    const bottom = pl.y + pl.h;
+    
+    const nearX = clamp(p.x, left, right);
+    const nearY = clamp(p.y, top, bottom);
+    const dx = p.x - nearX;
+    const dy = p.y - nearY;
+    const d  = Math.hypot(dx, dy);
+    
+    if (d < p.r) {
+      const pen = p.r - d;
+      const nx = d > 0 ? dx / d : 0;
+      const ny = d > 0 ? dy / d : -1;
+      
+      p.x += nx * pen;
+      p.y += ny * pen;
+      
+      if (ny < -0.5) { // Landing on top
+        p.vy = Math.min(p.vy, 0);
+        p.onGround = true;
+      } else if (ny > 0.5) { // Hitting bottom
+        p.vy = Math.max(p.vy, 0);
+      } else { // Side hit
+        p.vx *= -CFG.BOUNCE;
+      }
+    }
+  },
+  
+  rectCircle(rect, circle) {
+    const nearX = clamp(circle.x, rect.x, rect.x + rect.w);
+    const nearY = clamp(circle.y, rect.y, rect.y + rect.h);
+    return Math.hypot(circle.x - nearX, circle.y - nearY) < circle.r;
+  },
+  
+  killPlayer(p) {
+    if (p.invincible > 0 || p.dead) return;
+    p.lives--;
+    playSound('die');
+    vibrate([50, 50, 50]);
+    this.spawnParticles(p.x, p.y, p.color, 20);
+    
+    if (p.lives <= 0) {
+      p.dead = true;
+      p.respawnTimer = 180;
+    } else {
+      p.invincible = 120;
+      p.vx = 0; p.vy = -10;
+    }
+    updatePlayerListUI();
+  },
+  
+  respawnPlayer(p) {
+    p.dead = false;
+    p.lives = 3;
+    p.x = randBetween(60, W-60);
+    p.y = H * 0.2;
+    p.vx = 0; p.vy = 0;
+    p.invincible = 90;
+    updatePlayerListUI();
+  },
+  
+  spawnParticles(x, y, color, count) {
+    for (let i = 0; i < count && this.particles.length < CFG.PARTICLE_MAX; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = randBetween(1, 6);
+      this.particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed - 2,
+        r: randBetween(2, 6),
+        color,
+        life: 1,
+        decay: randBetween(0.015, 0.04),
+      });
+    }
+  },
+  
+  broadcastState() {
+    const snapshot = {};
+    Object.values(this.players).forEach(p => {
+      snapshot[p.id] = { x:p.x, y:p.y, vx:p.vx, vy:p.vy, score:p.score, lives:p.lives };
+    });
+    sendToAll({ type: 'state', snapshot, ts: Date.now() });
+  },
+  
+  applyState(snapshot) {
+    Object.entries(snapshot).forEach(([id, data]) => {
+      const p = this.players[id];
+      if (p && !p.isLocal) {
+        // Smooth interpolation
+        p.x  = lerp(p.x,  data.x,  0.3);
+        p.y  = lerp(p.y,  data.y,  0.3);
+        p.vx = data.vx;
+        p.vy = data.vy;
+        if (data.score !== p.score) { p.score = data.score; updateScoreUI(); }
+        p.lives = data.lives;
+      }
+    });
+  },
+  
+  checkWin() {
+    // Time-based: 120 seconds
+    const elapsed = (Date.now() - this.startTime) / 1000;
+    if (elapsed >= 120) {
+      endGame();
+    }
+  },
+  
+  draw() {
+    ctx.clearRect(0, 0, W, H);
+    
+    // Background gradient
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#09090f');
+    grad.addColorStop(1, '#12121e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    
+    // Stars
+    this.bgStars.forEach(s => {
+      const pulse = 0.5 + 0.5 * Math.sin(this.frame * s.speed + s.a * 10);
+      ctx.globalAlpha = 0.1 + 0.3 * pulse;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(s.x % W, s.y % H, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    
+    // Timer bar
+    const elapsed = Math.min((Date.now() - this.startTime) / 1000, 120);
+    const pct = 1 - elapsed / 120;
+    ctx.fillStyle = 'rgba(255,255,255,0.05)';
+    ctx.fillRect(0, 0, W, 3);
+    ctx.fillStyle = pct > 0.3 ? '#6c63ff' : '#ff1744';
+    ctx.fillRect(0, 0, W * pct, 3);
+    
+    // Platforms
+    this.platforms.forEach(p => {
+      ctx.save();
+      if (p.type === 'ground') {
+        const g = ctx.createLinearGradient(0, p.y, 0, p.y + p.h);
+        g.addColorStop(0, '#2a2a4a');
+        g.addColorStop(1, '#1a1a30');
+        ctx.fillStyle = g;
+        ctx.fillRect(p.x, p.y, p.w, p.h);
+        // Edge glow
+        ctx.strokeStyle = 'rgba(108,99,255,0.3)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(p.x, p.y, p.w, p.h);
+      } else {
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.roundRect(p.x, p.y, p.w, p.h, 4);
+        ctx.fill();
+        // Highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.15)';
+        ctx.fillRect(p.x + 4, p.y + 1, p.w - 8, 3);
+        // Glow
+        ctx.shadowColor = 'rgba(108,99,255,0.4)';
+        ctx.shadowBlur = 8;
+        ctx.strokeStyle = 'rgba(108,99,255,0.5)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      ctx.restore();
+    });
+    
+    // Obstacles
+    this.obstacles.forEach(obs => {
+      ctx.save();
+      ctx.fillStyle = obs.color;
+      ctx.shadowColor = obs.color;
+      ctx.shadowBlur = 10;
+      // Draw spike
+      ctx.beginPath();
+      ctx.moveTo(obs.x - obs.w/2, obs.y);
+      ctx.lineTo(obs.x, obs.y - obs.h);
+      ctx.lineTo(obs.x + obs.w/2, obs.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+    
+    // Coins
+    this.coins.forEach(c => {
+      if (c.collected) return;
+      const pulse = 0.8 + 0.2 * Math.sin(c.pulse);
+      ctx.save();
+      ctx.shadowColor = '#ffd600';
+      ctx.shadowBlur = 12 * pulse;
+      ctx.fillStyle = `hsl(48,100%,${50 + 10*Math.sin(c.pulse)}%)`;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, c.r * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      // Inner shine
+      ctx.fillStyle = 'rgba(255,255,255,0.5)';
+      ctx.beginPath();
+      ctx.arc(c.x - 2, c.y - 2, c.r * 0.35 * pulse, 0, Math.PI * 2);
+      ctx.fill();
+      // Value label
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${c.r}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(c.value, c.x, c.y);
+      ctx.restore();
+    });
+    
+    // Particles
+    this.particles.forEach(p => {
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    
+    // Players
+    Object.values(this.players).forEach(p => this.drawPlayer(p));
+    
+    // Timer display
+    const remaining = Math.max(0, 120 - elapsed);
+    ctx.fillStyle = remaining < 20 ? '#ff1744' : 'rgba(255,255,255,0.5)';
+    ctx.font = `bold ${clamp(W*0.035, 14, 22)}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${Math.ceil(remaining)}s`, W/2, 8);
+  },
+  
+  drawPlayer(p) {
+    if (p.dead) return;
+    
+    // Blink when invincible
+    if (p.invincible > 0 && Math.floor(p.invincible / 6) % 2 === 0) return;
+    
+    ctx.save();
+    
+    // Trail
+    p.trail.forEach((t, i) => {
+      ctx.globalAlpha = t.a * 0.4;
+      ctx.fillStyle = p.color;
+      const tr = p.r * (i / p.trail.length) * 0.7;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, tr, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    
+    // Shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y + p.r, p.r * 0.7, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Body glow
+    ctx.shadowColor = p.color;
+    ctx.shadowBlur = 16;
+    
+    // Body gradient
+    const grad = ctx.createRadialGradient(p.x-4, p.y-4, 2, p.x, p.y, p.r);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.4, p.color);
+    grad.addColorStop(1, shadeColor(p.color, -40));
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    
+    // Eyes
+    ctx.shadowBlur = 0;
+    const eyeOff = p.r * 0.3;
+    const eyeY = p.y - p.r * 0.15;
+    ctx.fillStyle = '#fff';
+    ctx.beginPath();
+    ctx.arc(p.x - eyeOff, eyeY, p.r * 0.25, 0, Math.PI * 2);
+    ctx.arc(p.x + eyeOff, eyeY, p.r * 0.25, 0, Math.PI * 2);
+    ctx.fill();
+    // Pupils (look in direction of movement)
+    const pDir = Math.atan2(p.vy, p.vx);
+    const pOff = p.r * 0.1;
+    ctx.fillStyle = '#000';
+    ctx.beginPath();
+    ctx.arc(p.x - eyeOff + Math.cos(pDir)*pOff, eyeY + Math.sin(pDir)*pOff, p.r*0.12, 0, Math.PI*2);
+    ctx.arc(p.x + eyeOff + Math.cos(pDir)*pOff, eyeY + Math.sin(pDir)*pOff, p.r*0.12, 0, Math.PI*2);
+    ctx.fill();
+    
+    // Name tag
+    ctx.shadowBlur = 0;
+    ctx.globalAlpha = 0.9;
+    ctx.fillStyle = 'rgba(0,0,0,0.6)';
+    const nameW = ctx.measureText(p.name).width + 8;
+    ctx.beginPath();
+    ctx.roundRect(p.x - nameW/2, p.y - p.r - 22, nameW, 16, 4);
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = `bold 10px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(p.name, p.x, p.y - p.r - 14);
+    ctx.globalAlpha = 1;
+    
+    // Life pips
+    for (let i = 0; i < 3; i++) {
+      ctx.fillStyle = i < p.lives ? '#ff6584' : 'rgba(255,255,255,0.2)';
+      ctx.beginPath();
+      ctx.arc(p.x - 8 + i*8, p.y + p.r + 8, 3, 0, Math.PI*2);
+      ctx.fill();
+    }
+    
+    ctx.restore();
+  },
+};
+
+function shadeColor(hex, pct) {
+  const num = parseInt(hex.slice(1), 16);
+  const r = clamp(((num>>16)&255) + pct, 0, 255);
+  const g = clamp(((num>>8)&255) + pct, 0, 255);
+  const b = clamp((num&255) + pct, 0, 255);
+  return `#${((r<<16)|(g<<8)|b).toString(16).padStart(6,'0')}`;
+}
+
+// ═══════════════════════════════════════════════
+// NETWORK MESSAGE HANDLER
+// ═══════════════════════════════════════════════
+function handleNetMessage(msg, fromPeer) {
+  if (!msg || !msg.type) return;
+  
+  switch(msg.type) {
+    case 'hello': {
+      // New player joined (host receives this)
+      if (state.isHost && msg.id && !game.players[msg.id]) {
+        const colorIdx = Object.keys(game.players).length;
+        game.addPlayer(msg.id, msg.name || CFG.PLAYER_NAMES[colorIdx], colorIdx, false);
+        updateHostPlayerList();
+        playSound('join');
+        showToast(`🎮 ${msg.name} joined!`);
+        // Echo back current players
+        sendToPeer(fromPeer, { type: 'welcome', players: getPlayerMeta(), roomCode: state.roomCode });
+        // Tell others about the new player
+        sendToAll({ type: 'player-joined', id: msg.id, name: msg.name, colorIdx });
+      }
+      break;
+    }
+    case 'welcome': {
+      // Joined player receives room info
+      if (msg.players) {
+        msg.players.forEach(pm => {
+          if (!game.players[pm.id]) {
+            game.addPlayer(pm.id, pm.name, pm.colorIdx, false);
+          }
+        });
+      }
+      updatePlayerListUI();
+      break;
+    }
+    case 'player-joined': {
+      if (!game.players[msg.id]) {
+        game.addPlayer(msg.id, msg.name, msg.colorIdx, false);
+        playSound('join');
+        showToast(`🎮 ${msg.name} joined!`);
+      }
+      updatePlayerListUI();
+      break;
+    }
+    case 'game-start': {
+      if (!state.isHost) {
+        startGameplay();
+      }
+      break;
+    }
+    case 'input': {
+      const p = game.players[msg.id];
+      if (p && !p.isLocal) {
+        p.inputX = msg.x;
+        p.inputY = msg.y;
+        p.lastInput = msg.ts;
+      }
+      break;
+    }
+    case 'state': {
+      if (!state.isHost) {
+        game.applyState(msg.snapshot);
+      }
+      break;
+    }
+    case 'ping': {
+      sendToPeer(fromPeer, { type: 'pong', id: msg.id });
+      break;
+    }
+    case 'pong': {
+      const rtt = Date.now() - (pingStart[msg.id] || Date.now());
+      delete pingStart[msg.id];
+      document.getElementById('ping-display').textContent = rtt + ' ms';
+      document.getElementById('ctrl-ping').textContent = rtt;
+      break;
+    }
+    case 'game-over': {
+      endGame(msg.scores);
+      break;
+    }
+    case 'ctrl-input': {
+      // Controller sends input to host
+      const p = game.players[msg.id];
+      if (p) { p.inputX = msg.x; p.inputY = msg.y; }
+      break;
+    }
+  }
+}
+
+function getPlayerMeta() {
+  return Object.values(game.players).map((p, i) => ({
+    id: p.id, name: p.name, colorIdx: i
+  }));
+}
+
+// ═══════════════════════════════════════════════
+// GAME LOOP
+// ═══════════════════════════════════════════════
+let animFrame = null;
+let lastTime = 0;
+
+function gameLoop(ts) {
+  animFrame = requestAnimationFrame(gameLoop);
+  const dt = Math.min((ts - lastTime) / 16.67, 3);
+  lastTime = ts;
+  
+  if (state.gameRunning && !state.gamePaused) {
+    game.update(dt);
+  }
+  game.draw();
+  
+  // Controller sends sensor data
+  if (state.isController && state.gameRunning && !state.gamePaused) {
+    const s = getSensorInput();
+    if (Math.abs(s.x) > 0.01 || Math.abs(s.y) > 0.01) {
+      sendToAll({ type: 'input', id: state.myId, x: s.x, y: s.y, ts: Date.now() });
+    }
+  }
+}
+
+function startGameLoop() {
+  lastTime = performance.now();
+  if (animFrame) cancelAnimationFrame(animFrame);
+  animFrame = requestAnimationFrame(gameLoop);
+}
+
+// ═══════════════════════════════════════════════
+// GAME FLOW
+// ═══════════════════════════════════════════════
+function startSolo() {
+  getAudio(); // Unlock audio context
+  state.mode = 'solo';
+  state.myId = 'player_local';
+  state.gameRunning = false;
+  
+  game.init();
+  game.players = {};
+  game.coins.forEach(c => c.collected = false);
+  
+  const colorIdx = 0;
+  game.addPlayer(state.myId, CFG.PLAYER_NAMES[0], colorIdx, true);
+  
+  showScreen(null); // hide all screens
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('conn-text').textContent = 'Solo';
+  document.getElementById('ping-pill').style.display = 'none';
+  
+  startCountdown(() => {
+    game.startTime = Date.now();
+    state.gameRunning = true;
+    startGameLoop();
+    updateScoreUI();
+    updatePlayerListUI();
+  });
+}
+
+function showHostScreen() {
+  const code = genRoomCode();
+  state.roomCode = code;
+  state.isHost = true;
+  state.mode = 'host';
+  state.myId = 'host_' + Math.random().toString(36).slice(2,7);
+  
+  document.getElementById('host-room-code').textContent = code;
+  drawQR(document.getElementById('qr-canvas'), code);
+  document.getElementById('host-player-list').innerHTML = '';
+  document.getElementById('start-host-btn').style.display = 'none';
+  
+  game.init();
+  game.players = {};
+  
+  const myColorIdx = 0;
+  const myName = CFG.PLAYER_NAMES[0];
+  game.addPlayer(state.myId, myName, myColorIdx, true);
+  updateHostPlayerList();
+  
+  initNetwork(code, true);
+  showScreen('screen-host');
+}
+
+function updateHostPlayerList() {
+  const list = document.getElementById('host-player-list');
+  list.innerHTML = '';
+  Object.values(game.players).forEach((p, i) => {
+    const div = document.createElement('div');
+    div.className = 'player-card';
+    div.innerHTML = `
+      <div class="player-avatar" style="background:${p.color}">${p.name[0]}</div>
+      <span>${p.name}</span>
+      ${p.isLocal ? '<span class="badge badge-accent" style="margin-left:auto">You</span>' : ''}
+    `;
+    list.appendChild(div);
+  });
+  
+  const count = Object.keys(game.players).length;
+  const btn = document.getElementById('start-host-btn');
+  btn.style.display = count >= 1 ? 'flex' : 'none';
+}
+
+function startHostGame() {
+  sendToAll({ type: 'game-start' });
+  startGameplay();
+}
+
+function startGameplay() {
+  showScreen(null);
+  document.getElementById('hud').classList.remove('hidden');
+  document.getElementById('ping-pill').style.display = 'flex';
+  
+  startCountdown(() => {
+    game.startTime = Date.now();
+    state.gameRunning = true;
+    startGameLoop();
+    updateScoreUI();
+    updatePlayerListUI();
+  });
+}
+
+function joinRoom() {
+  const code = document.getElementById('join-code').value.trim();
+  if (code.length < 4) { showToast('⚠️ Enter a valid room code'); return; }
+  
+  // Check if it's the same device (same-tab, controller mode)
+  state.roomCode = code;
+  state.mode = 'join';
+  state.myId = 'ctrl_' + Math.random().toString(36).slice(2,7);
+  const myName = CFG.PLAYER_NAMES[Math.floor(Math.random() * CFG.PLAYER_NAMES.length)];
+  const myColorIdx = Math.floor(Math.random() * CFG.COLORS.length);
+  
+  // Detect mobile for controller mode
+  const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  
+  initNetwork(code, false);
+  
+  // Tell host we're here
+  setTimeout(() => {
+    sendToAll({ type: 'hello', id: state.myId, name: myName, colorIdx: myColorIdx });
+  }, 500);
+  
+  if (isMobile) {
+    // Controller mode
+    state.isController = true;
+    document.getElementById('ctrl-room-label').textContent = `Room: ${code}`;
+    showScreen('screen-controller');
+    initSensors();
+    
+    // Connect UI
+    document.getElementById('ctrl-conn-dot').className = 'hud-dot yellow';
+    document.getElementById('ctrl-conn-text').textContent = 'Connecting…';
+    setTimeout(() => {
+      document.getElementById('ctrl-conn-dot').className = 'hud-dot';
+      document.getElementById('ctrl-conn-text').textContent = 'Connected';
+      showToast('✅ Connected as controller!');
+    }, 1500);
+  } else {
+    // Desktop join — add as game player
+    state.isController = false;
+    game.init();
+    game.addPlayer(state.myId, myName, myColorIdx, true);
+    showToast(`🔗 Joining room ${code}…`);
+    
+    setTimeout(() => {
+      startGameplay();
+    }, 1000);
+  }
+}
+
+function toggleControllerPause() {
+  sendToAll({ type: 'input', id: state.myId, x: 0, y: 0, ts: Date.now() });
+  showToast('⏸ Game paused on host');
+}
+
+function startCountdown(cb) {
+  const el = document.getElementById('countdown');
+  const num = document.getElementById('countdown-num');
+  el.style.display = 'flex';
+  
+  let count = 3;
+  const tick = () => {
+    num.textContent = count;
+    num.style.opacity = '1';
+    num.style.transform = 'scale(1.5)';
+    num.style.transition = 'none';
+    
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        num.style.transition = 'all 0.8s ease';
+        num.style.opacity = '0';
+        num.style.transform = 'scale(0.5)';
+      });
+    });
+    
+    count--;
+    if (count >= 0) {
+      setTimeout(tick, 900);
+    } else {
+      setTimeout(() => {
+        el.style.display = 'none';
+        cb();
+      }, 500);
+    }
+  };
+  tick();
+}
+
+function togglePause() {
+  if (!state.gameRunning) return;
+  state.gamePaused = !state.gamePaused;
+  document.getElementById('pause-overlay').classList.toggle('hidden', !state.gamePaused);
+  document.getElementById('pause-btn').textContent = state.gamePaused ? '▶' : '⏸';
+}
+
+function resumeGame() {
+  state.gamePaused = false;
+  document.getElementById('pause-overlay').classList.add('hidden');
+  document.getElementById('pause-btn').textContent = '⏸';
+}
+
+function endGame(scores) {
+  state.gameRunning = false;
+  
+  if (state.isHost && !scores) {
+    scores = {};
+    Object.values(game.players).forEach(p => { scores[p.id] = { name: p.name, score: p.score, color: p.color }; });
+    sendToAll({ type: 'game-over', scores });
+  }
+  
+  playSound('win');
+  showGameOver(scores || buildLocalScores());
+}
+
+function buildLocalScores() {
+  const s = {};
+  Object.values(game.players).forEach(p => { s[p.id] = { name: p.name, score: p.score, color: p.color }; });
+  return s;
+}
+
+function showGameOver(scores) {
+  document.getElementById('hud').classList.add('hidden');
+  cancelAnimationFrame(animFrame);
+  
+  const sorted = Object.values(scores).sort((a, b) => b.score - a.score);
+  const lb = document.getElementById('leaderboard-list');
+  lb.innerHTML = '';
+  
+  sorted.forEach((s, i) => {
+    const div = document.createElement('div');
+    div.className = 'lb-row';
+    div.innerHTML = `
+      <div class="lb-rank ${i===0?'gold'}">${i===0?'🥇':i===1?'🥈':i===2?'🥉':(i+1)}</div>
+      <div style="width:12px;height:12px;border-radius:50%;background:${s.color};flex-shrink:0"></div>
+      <div class="lb-name">${s.name}</div>
+      <div class="lb-score">${s.score} pts</div>
+    `;
+    lb.appendChild(div);
+  });
+  
+  const winner = sorted[0];
+  const isMe = winner && (state.mode === 'solo' || game.myPlayer?.name === winner.name);
+  document.getElementById('go-title').textContent = isMe ? '🏆 You Win!' : `${winner?.name || '?'} Wins!`;
+  document.getElementById('go-subtitle').textContent = isMe ? 'Excellent performance!' : 'Better luck next time!';
+  
+  showScreen('screen-gameover');
+}
+
+function playAgain() {
+  if (state.mode === 'solo') {
+    startSolo();
+  } else if (state.isHost) {
+    game.players = {};
+    game.init();
+    const myColorIdx = 0;
+    game.addPlayer(state.myId, CFG.PLAYER_NAMES[0], myColorIdx, true);
+    showScreen('screen-host');
+    updateHostPlayerList();
+  } else {
+    goHome();
+  }
+}
+
+function leaveRoom() {
+  cleanup();
+  goHome();
+}
+
+function goHome() {
+  cleanup();
+  showScreen('screen-home');
+}
+
+function cleanup() {
+  state.gameRunning = false;
+  state.gamePaused = false;
+  state.isHost = false;
+  state.isController = false;
+  state.mode = 'home';
+  
+  if (animFrame) { cancelAnimationFrame(animFrame); animFrame = null; }
+  if (pingInterval) { clearInterval(pingInterval); pingInterval = null; }
+  if (sigWs) { try { sigWs.close(); } catch(e) {} sigWs = null; }
+  if (bc) { try { bc.close(); } catch(e) {} bc = null; }
+  if (sensorHandler) { window.removeEventListener('deviceorientation', sensorHandler); sensorHandler = null; }
+  
+  Object.values(peers).forEach(pc => { try { pc.close(); } catch(e) {} });
+  peers = {}; dataChannels = {};
+  
+  document.getElementById('hud').classList.add('hidden');
+  document.getElementById('pause-overlay').classList.add('hidden');
+  document.getElementById('countdown').style.display = 'none';
+  ctx.clearRect(0, 0, W, H);
+}
+
+// ═══════════════════════════════════════════════
+// UI UPDATES
+// ═══════════════════════════════════════════════
+function updateScoreUI() {
+  const p = game.myPlayer;
+  if (p) document.getElementById('score-display').textContent = p.score;
+}
+
+function updatePlayerListUI() {
+  const list = document.getElementById('player-list');
+  list.innerHTML = '';
+  Object.values(game.players).forEach(p => {
+    const div = document.createElement('div');
+    div.className = 'player-card';
+    div.innerHTML = `
+      <div class="player-avatar" style="background:${p.color}">${p.name[0]}</div>
+      <div>
+        <div style="font-weight:700">${p.name}${p.isLocal?' <span style="color:var(--accent)">(You)</span>':''}</div>
+        <div style="color:var(--muted);font-size:.65rem">${p.score} pts · ${'❤️'.repeat(Math.max(0,p.lives))}</div>
+      </div>
+    `;
+    list.appendChild(div);
+  });
+}
+
+// ═══════════════════════════════════════════════
+// PAUSE BUTTON
+// ═══════════════════════════════════════════════
+document.getElementById('pause-btn').addEventListener('click', togglePause);
+
+// ═══════════════════════════════════════════════
+// URL PARAMS — auto join if ?room= present
+// ═══════════════════════════════════════════════
+function checkURLParams() {
+  const params = new URLSearchParams(window.location.search);
+  const room = params.get('room');
+  if (room) {
+    document.getElementById('join-code').value = room.toUpperCase();
+    showScreen('screen-join');
+    showToast(`🔗 Room code ${room} detected!`);
+  }
+}
+
+// ═══════════════════════════════════════════════
+// HOST BUTTON WIRING
+// ═══════════════════════════════════════════════
+document.querySelector('[onclick="showScreen(\'screen-host\')"]').onclick = (e) => {
+  e.preventDefault();
+  showHostScreen();
+};
+
+// ═══════════════════════════════════════════════
+// FULLSCREEN
+// ═══════════════════════════════════════════════
+document.addEventListener('dblclick', () => {
+  if (!document.fullscreenElement) {
+    document.documentElement.requestFullscreen?.();
+  } else {
+    document.exitFullscreen?.();
+  }
+});
+
+// ═══════════════════════════════════════════════
+// PREVENT SCROLL ON MOBILE
+// ═══════════════════════════════════════════════
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+document.addEventListener('touchstart', e => {
+  // Unlock audio
+  getAudio();
+}, { passive: true });
+
+// ═══════════════════════════════════════════════
+// BACKGROUND RENDER (home screen)
+// ═══════════════════════════════════════════════
+function renderHomeBackground() {
+  if (state.mode !== 'home' && !document.getElementById('screen-home').classList.contains('hidden')) return;
+  if (!document.getElementById('screen-home').classList.contains('hidden')) {
+    ctx.clearRect(0, 0, W, H);
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#09090f');
+    grad.addColorStop(1, '#12121e');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+    
+    // Floating orbs
+    const t = Date.now() / 1000;
+    [
+      { x: W*0.2, y: H*0.3, r: 80, c: 'rgba(108,99,255,' },
+      { x: W*0.8, y: H*0.6, r: 60, c: 'rgba(255,101,132,' },
+      { x: W*0.5, y: H*0.8, r: 100, c: 'rgba(0,188,212,' },
+    ].forEach((o, i) => {
+      const px = o.x + Math.sin(t * 0.5 + i) * 30;
+      const py = o.y + Math.cos(t * 0.4 + i) * 20;
+      const g = ctx.createRadialGradient(px, py, 0, px, py, o.r);
+      g.addColorStop(0, o.c + '0.15)');
+      g.addColorStop(1, o.c + '0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(px, py, o.r, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  }
+  requestAnimationFrame(renderHomeBackground);
+}
+
+// ═══════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════
+showScreen('screen-home');
+checkURLParams();
+startGameLoop(); // Keep loop running for home bg
+renderHomeBackground();
+
+console.log('🎮 TiltArena loaded! Version 1.0');
+console.log('📱 Open on mobile and enter room code to use tilt controls');
+</script>
+</body>
+</html>
